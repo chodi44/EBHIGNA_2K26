@@ -111,9 +111,14 @@ export function TeamDirectorySection({ mode }: TeamDirectorySectionProps) {
             <Link
               to="/team"
               state={{ openEntryTunnel: true }}
-              className="border border-[#2563FF]/80 bg-transparent px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.1em] text-[#F5F5F5] transition-colors hover:border-[#2563FF] hover:bg-[#2563FF] hover:text-white focus-visible:border-[#2563FF] focus-visible:bg-[#2563FF] focus-visible:text-white"
+              className="team-cta-blink inline-flex min-h-[44px] items-center gap-2.5 border border-[#2563FF]/90 bg-[#2563FF]/15 px-5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#F5F5F5] transition-colors hover:border-[#2563FF] hover:bg-[#2563FF] hover:text-white focus-visible:border-[#2563FF] focus-visible:bg-[#2563FF] focus-visible:text-white"
             >
-              Meet the Full Team
+              <span
+                className="hud-blink inline-block h-2 w-2 rounded-full bg-[#60A5FA]"
+                aria-hidden="true"
+              />
+              <span>Meet the Full Team</span>
+              <span aria-hidden="true">↗</span>
             </Link>
           )}
         </div>

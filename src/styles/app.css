@@ -68,6 +68,35 @@
   animation: hudBlink 2.8s ease-in-out infinite;
 }
 
+@keyframes teamCtaBlink {
+  0%,
+  100% {
+    border-color: rgba(147, 197, 253, 0.95);
+    background-color: rgba(37, 99, 255, 0.28);
+    box-shadow:
+      0 0 0 0 rgba(37, 99, 255, 0.55),
+      0 0 20px rgba(37, 99, 255, 0.4);
+    color: #ffffff;
+  }
+  50% {
+    border-color: rgba(37, 99, 255, 0.45);
+    background-color: rgba(11, 18, 34, 0.92);
+    box-shadow:
+      0 0 0 6px rgba(37, 99, 255, 0),
+      0 0 6px rgba(37, 99, 255, 0.14);
+    color: #dbeafe;
+  }
+}
+
+.team-cta-blink {
+  animation: teamCtaBlink 1.35s ease-in-out infinite;
+}
+
+.team-cta-blink:hover,
+.team-cta-blink:focus-visible {
+  animation: none;
+}
+
 .marquee-outline {
   -webkit-text-stroke: 1px rgba(245, 245, 245, 0.36);
   color: transparent;
@@ -221,6 +250,7 @@
 @media (prefers-reduced-motion: reduce) {
   .film-grain,
   .hud-blink,
+  .team-cta-blink,
   .gallery-marquee-track {
     animation: none !important;
     transform: none !important;
