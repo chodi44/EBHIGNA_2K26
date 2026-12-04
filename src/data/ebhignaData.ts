@@ -576,14 +576,24 @@ export const EVENTS: EventItem[] = [
         image: "/assets/team/24A31A43F3-asritha.png",
         imagePosition: "50% 12%",
       },
-      { name: "M. Venkata Pardhu", rollNo: "24A31A43H6" },
+      {
+        name: "M. Venkata Pardhu",
+        rollNo: "24A31A43H6",
+        image: "/assets/team/24A31A43H6-pardhu.jpg",
+        imagePosition: "50% 14%",
+      },
       {
         name: "Padamavathi Sana",
         rollNo: "24A31A4326",
         image: "/assets/team/24A31A4326-padmavathi.png",
         imagePosition: "50% 12%",
       },
-      { name: "R. V. Manikanta", rollNo: "24A31A43J3" },
+      {
+        name: "R. V. Manikanta",
+        rollNo: "24A31A43J3",
+        image: "/assets/team/24A31A43J3-manikanta.webp",
+        imagePosition: "50% 14%",
+      },
       {
         name: "K. Niharika",
         rollNo: "24A31A43E6",
@@ -946,7 +956,12 @@ export const EVENTS: EventItem[] = [
       },
     ],
     subCoordinators: [
-      { name: "Kotha S. V. M. Sri Mourya", rollNo: "24A31A43H3" },
+      {
+        name: "Kotha S. V. M. Sri Mourya",
+        rollNo: "24A31A43H3",
+        image: "/assets/team/24A31A43H3-mourya.png",
+        imagePosition: "50% 14%",
+      },
       {
         name: "Nageswari Vasireddy",
         rollNo: "24A31A4330",

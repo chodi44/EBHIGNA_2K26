@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { HERO_FACE_FALLBACK_POINTS } from "../data/heroFaceFallbackPoints";
 
 const GLYPHS = ["0", "1", "+", "X"];
@@ -205,9 +204,9 @@ function sampleHeadColor(
 }
 
 /**
- * Closed, dual-hemisphere 3D anatomical head+neck BufferGeometry paired with
- * procedural 3D headset housing & temple node meshes, surface-sampled via
- * THREE.MeshSurfaceSampler.
+ * High-precision 3D anatomical head & headset particle cloud sculpted directly from
+ * the verified hero-head.png silhouette, edge ridges, and luminance depth without
+ * misaligned overlay primitives or stray background mist.
  */
 function build3DHeadAndHeadsetCloud(count: number, headMap: ImageHeadMap): CloudBuffers {
   const rand = seededRandom(202709);
@@ -215,144 +214,49 @@ function build3DHeadAndHeadsetCloud(count: number, headMap: ImageHeadMap): Cloud
   const spanW = 2.42;
   const spanH = spanW * aspectImg;
 
-  const cols = 90;
-  const rows = 64;
-  const frontPos: number[] = [];
-  const backPos: number[] = [];
-  const active = new Uint8Array((cols + 1) * (rows + 1));
-
-  const getMaskVal = (nx: number, ny: number) => {
-    const px = Math.min(headMap.w - 1, Math.max(0, Math.floor(nx * (headMap.w - 1))));
-    const py = Math.min(headMap.h - 1, Math.max(0, Math.floor(ny * (headMap.h - 1))));
-    const idx = py * headMap.w + px;
-    return { lum: headMap.lum[idx], blur: headMap.blur[idx] };
-  };
-
-  for (let r = 0; r <= rows; r++) {
-    const ny = r / rows;
-    for (let c = 0; c <= cols; c++) {
-      const nx = c / cols;
-      const idx = r * (cols + 1) + c;
-      const x = (nx - 0.5) * spanW;
-      const y = (0.5 - ny) * spanH;
-      const { lum, blur } = getMaskVal(nx, ny);
-
-      active[idx] = blur > 0.085 || lum > 0.11 ? 1 : 0;
-
-      const ex = (nx - 0.44) / 0.36;
-      const ey = (ny - 0.44) / 0.42;
-      const domeSq = Math.max(0, 1 - ex * ex - ey * ey);
-      const craniumDome = Math.sqrt(domeSq) * 0.44;
-      const zF = craniumDome + lum * 0.19 + blur * 0.16;
-      const zB = -Math.sqrt(domeSq) * 0.36 - blur * 0.12 - 0.04;
-
-      frontPos.push(x, y, zF);
-      backPos.push(x, y, zB);
-    }
-  }
-
-  const headVerts: number[] = [];
-  const pushTri = (arr: number[], iA: number, iB: number, iC: number) => {
-    headVerts.push(
-      arr[iA * 3], arr[iA * 3 + 1], arr[iA * 3 + 2],
-      arr[iB * 3], arr[iB * 3 + 1], arr[iB * 3 + 2],
-      arr[iC * 3], arr[iC * 3 + 1], arr[iC * 3 + 2]
-    );
-  };
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const a = r * (cols + 1) + c;
-      const b = a + 1;
-      const d = (r + 1) * (cols + 1) + c;
-      const e = d + 1;
-      if (active[a] && active[b] && active[d]) {
-        pushTri(frontPos, a, d, b);
-        pushTri(backPos, a, b, d);
-      }
-      if (active[b] && active[d] && active[e]) {
-        pushTri(frontPos, b, d, e);
-        pushTri(backPos, b, e, d);
-      }
-    }
-  }
-
-  const headGeom = new THREE.BufferGeometry();
-  headGeom.setAttribute("position", new THREE.Float32BufferAttribute(headVerts, 3));
-  headGeom.computeVertexNormals();
-  const dummyMat = new THREE.MeshBasicMaterial();
-  const headMesh = new THREE.Mesh(headGeom, dummyMat);
-  const headSampler = new MeshSurfaceSampler(headMesh).build();
-
-  // Procedural 3D headset housing + temple dial + headband arch
-  const earShape = new THREE.Shape();
-  const ew = 0.24;
-  const eh = 0.26;
-  const er = 0.065;
-  earShape.moveTo(-ew + er, -eh);
-  earShape.lineTo(ew - er, -eh);
-  earShape.quadraticCurveTo(ew, -eh, ew, -eh + er);
-  earShape.lineTo(ew, eh - er);
-  earShape.quadraticCurveTo(ew, eh, ew - er, eh);
-  earShape.lineTo(-ew + er, eh);
-  earShape.quadraticCurveTo(-ew, eh, -ew, eh - er);
-  earShape.lineTo(-ew, -eh + er);
-  earShape.quadraticCurveTo(-ew, -eh, -ew + er, -eh);
-
-  const earGeom = new THREE.ExtrudeGeometry(earShape, {
-    depth: 0.14,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.03,
-    bevelSegments: 3,
-  });
-  earGeom.center();
-  earGeom.rotateY(0.38);
-  earGeom.rotateZ(-0.18);
-  earGeom.translate(-0.22, -0.04, 0.34);
-
-  const nodeGeom = new THREE.TorusGeometry(0.085, 0.025, 12, 28);
-  nodeGeom.rotateY(0.36);
-  nodeGeom.translate(-0.12, 0.36, 0.32);
-
-  const bandGeom = new THREE.TorusGeometry(0.56, 0.032, 10, 36, Math.PI * 0.92);
-  bandGeom.rotateZ(0.82);
-  bandGeom.rotateY(0.32);
-  bandGeom.translate(-0.08, 0.18, 0.12);
-
-  const earMesh = new THREE.Mesh(earGeom, dummyMat);
-  const nodeMesh = new THREE.Mesh(nodeGeom, dummyMat);
-  const bandMesh = new THREE.Mesh(bandGeom, dummyMat);
-
-  const earSampler = new MeshSurfaceSampler(earMesh).build();
-  const nodeSampler = new MeshSurfaceSampler(nodeMesh).build();
-  const bandSampler = new MeshSurfaceSampler(bandMesh).build();
-
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const seeds = new Float32Array(count);
   const isAscii = new Float32Array(count);
   const isPulseNode = new Float32Array(count);
 
-  const tmpPos = new THREE.Vector3();
-  const tmpNorm = new THREE.Vector3();
-
-  const totalPx = headMap.w * headMap.h;
+  const w = headMap.w;
+  const h = headMap.h;
+  const totalPx = w * h;
   const cdf = new Float32Array(totalPx);
   let acc = 0;
-  for (let i = 0; i < totalPx; i++) {
-    const l = headMap.lum[i];
-    const sr = headMap.r[i] / 255;
-    const sg = headMap.g[i] / 255;
-    const sb = headMap.b[i] / 255;
-    const isVividBlue = sb - sr > 0.24 && sb - sg > 0.1;
-    const prob = l > 0.07 ? Math.pow(l, 1.05) * (isVividBlue ? 1.5 : 1.0) : 0;
-    acc += prob;
-    cdf[i] = acc;
+
+  for (let py = 0; py < h; py++) {
+    const rowOff = py * w;
+    for (let px = 0; px < w; px++) {
+      const i = rowOff + px;
+      const l = headMap.lum[i];
+      if (l <= 0.095) {
+        cdf[i] = acc;
+        continue;
+      }
+
+      const lL = headMap.lum[rowOff + Math.max(0, px - 1)];
+      const lR = headMap.lum[rowOff + Math.min(w - 1, px + 1)];
+      const lU = headMap.lum[Math.max(0, py - 1) * w + px];
+      const lD = headMap.lum[Math.min(h - 1, py + 1) * w + px];
+      const edge = Math.min(0.65, Math.abs(lR - lL) + Math.abs(lD - lU));
+
+      const sr = headMap.r[i] / 255;
+      const sg = headMap.g[i] / 255;
+      const sb = headMap.b[i] / 255;
+      const isVividBlue = sb - sr > 0.22 && sb - sg > 0.08;
+      const prob = (Math.pow(l, 1.32) + edge * 0.65) * (isVividBlue ? 1.55 : 1.0);
+
+      acc += prob;
+      cdf[i] = acc;
+    }
   }
+
   if (acc > 0) {
     for (let i = 0; i < totalPx; i++) cdf[i] /= acc;
   }
+
   const pickPixel = (uVal: number) => {
     let lo = 0;
     let hi = cdf.length - 1;
@@ -367,84 +271,48 @@ function build3DHeadAndHeadsetCloud(count: number, headMap: ImageHeadMap): Cloud
   for (let i = 0; i < count; i++) {
     const i3 = i * 3;
     seeds[i] = rand();
-    const role = rand();
 
-    if (role < 0.72) {
-      const pid = pickPixel(rand());
-      const px = pid % headMap.w;
-      const py = Math.floor(pid / headMap.w);
-      const nx = (px + rand() - 0.5) / headMap.w;
-      const ny = (py + rand() - 0.5) / headMap.h;
+    const pid = pickPixel(rand());
+    const px = pid % w;
+    const py = Math.floor(pid / w);
+    const nx = (px + (rand() - 0.5) * 0.65) / w;
+    const ny = (py + (rand() - 0.5) * 0.65) / h;
 
-      const x = (nx - 0.5) * spanW;
-      const y = (0.5 - ny) * spanH;
-      const ex = (nx - 0.44) / 0.36;
-      const ey = (ny - 0.44) / 0.42;
-      const domeSq = Math.max(0, 1 - ex * ex - ey * ey);
-      const bright = headMap.lum[pid];
-      const blurred = headMap.blur[pid];
-      const z = Math.sqrt(domeSq) * 0.44 + bright * 0.19 + blurred * 0.16 + (rand() - 0.5) * 0.02;
+    const x = (nx - 0.5) * spanW;
+    const y = (0.5 - ny) * spanH;
 
-      positions[i3] = x;
-      positions[i3 + 1] = y;
-      positions[i3 + 2] = z;
+    // Anatomical 3D cranial curvature + nose/lip/earcup relief
+    const ex = (nx - 0.45) / 0.36;
+    const ey = (ny - 0.42) / 0.42;
+    const domeSq = Math.max(0, 1 - ex * ex - ey * ey);
+    const bright = headMap.lum[pid];
+    const blurred = headMap.blur[pid];
 
-      const cInfo = sampleHeadColor(headMap, x, y, spanW, spanH);
+    // Subtle 8% rear cranium rim depth strictly along back-left contour for natural 3D rotation
+    const isRearCraniumRim = rand() < 0.08 && nx < 0.42 && ny < 0.64 && blurred > 0.14;
+    const z = isRearCraniumRim
+      ? -Math.sqrt(domeSq) * 0.22 - blurred * 0.08
+      : Math.sqrt(domeSq) * 0.38 + bright * 0.14 + blurred * 0.14 + (rand() - 0.5) * 0.012;
+
+    positions[i3] = x;
+    positions[i3 + 1] = y;
+    positions[i3 + 2] = z;
+
+    const cInfo = sampleHeadColor(headMap, x, y, spanW, spanH);
+    if (isRearCraniumRim) {
+      colors[i3] = cInfo.cr * 0.62;
+      colors[i3 + 1] = cInfo.cg * 0.72;
+      colors[i3 + 2] = Math.min(1.0, cInfo.cb * 0.88);
+      isPulseNode[i] = 0.0;
+      isAscii[i] = 0.0;
+    } else {
       colors[i3] = cInfo.cr;
       colors[i3 + 1] = cInfo.cg;
       colors[i3 + 2] = cInfo.cb;
-      isPulseNode[i] = cInfo.isBlue && cInfo.normY < -0.08 && bright > 0.34 ? 1.0 : 0.0;
-      isAscii[i] = !cInfo.isBlue && bright > 0.58 && rand() < 0.09 ? 1.0 : 0.0;
-    } else if (role < 0.90) {
-      headSampler.sample(tmpPos, tmpNorm);
-      positions[i3] = tmpPos.x;
-      positions[i3 + 1] = tmpPos.y;
-      positions[i3 + 2] = tmpPos.z;
-
-      const cInfo = sampleHeadColor(headMap, tmpPos.x, tmpPos.y, spanW, spanH);
-      const isBackFace = tmpPos.z < 0;
-      const rimShade = Math.max(0.28, 0.52 + tmpNorm.x * 0.25 + tmpNorm.z * 0.3);
-      if (isBackFace) {
-        const blueRim = Math.abs(tmpNorm.z) < 0.35 && rand() < 0.35;
-        colors[i3] = blueRim ? 0.22 : 0.44 * rimShade;
-        colors[i3 + 1] = blueRim ? 0.56 : 0.52 * rimShade;
-        colors[i3 + 2] = blueRim ? 1.0 : 0.68 * rimShade;
-        isPulseNode[i] = blueRim ? 0.8 : 0.0;
-      } else {
-        colors[i3] = cInfo.cr * rimShade;
-        colors[i3 + 1] = cInfo.cg * rimShade;
-        colors[i3 + 2] = cInfo.cb * rimShade;
-      }
-    } else {
-      const partRoll = rand();
-      if (partRoll < 0.55) earSampler.sample(tmpPos, tmpNorm);
-      else if (partRoll < 0.78) nodeSampler.sample(tmpPos, tmpNorm);
-      else bandSampler.sample(tmpPos, tmpNorm);
-
-      positions[i3] = tmpPos.x;
-      positions[i3 + 1] = tmpPos.y;
-      positions[i3 + 2] = tmpPos.z;
-
-      const rimLight = Math.max(0.38, 0.58 + tmpNorm.z * 0.35 + tmpNorm.x * 0.22);
-      const edgeAccent = Math.abs(tmpNorm.z) < 0.45 || partRoll >= 0.55;
-      if (edgeAccent && rand() < 0.42) {
-        colors[i3] = 0.22;
-        colors[i3 + 1] = 0.58;
-        colors[i3 + 2] = 1.0;
-        isPulseNode[i] = 1.0;
-      } else {
-        colors[i3] = 0.78 * rimLight;
-        colors[i3 + 1] = 0.84 * rimLight;
-        colors[i3 + 2] = 0.95 * rimLight;
-      }
+      isPulseNode[i] = cInfo.isBlue && bright > 0.32 ? 1.0 : 0.0;
+      isAscii[i] = !cInfo.isBlue && bright > 0.72 && rand() < 0.025 ? 1.0 : 0.0;
     }
   }
-
-  headGeom.dispose();
-  earGeom.dispose();
-  nodeGeom.dispose();
-  bandGeom.dispose();
-  dummyMat.dispose();
 
   return { positions, colors, seeds, isAscii, isPulseNode };
 }
@@ -495,8 +363,9 @@ const HEAD_VERTEX_SHADER = /* glsl */ `
     float aboutDeskMask = exp(-pow(ndc.x / 0.40, 2.0) - pow(ndc.y / 0.44, 2.0)) * (1.0 - 0.65 * rightProfilePreserve);
     float deskMask = mix(heroDeskMask, aboutDeskMask, uHeroToAbout);
 
-    float heroMobMask = smoothstep(0.06, -0.34, ndc.y);
-    float aboutMobMask = exp(-pow(ndc.x / 0.72, 2.0) - pow((ndc.y + 0.04) / 0.46, 2.0));
+    float heroMobMask = smoothstep(0.24, -0.16, ndc.y);
+    float mobUpperRightPreserve = smoothstep(0.06, 0.36, ndc.x) * smoothstep(0.06, 0.38, ndc.y);
+    float aboutMobMask = exp(-pow((ndc.x + 0.08) / 0.68, 2.0) - pow((ndc.y + 0.14) / 0.44, 2.0)) * (1.0 - 0.72 * mobUpperRightPreserve);
     float mobMask = mix(heroMobMask, aboutMobMask, uHeroToAbout);
 
     float textMask = mix(deskMask, mobMask, uIsNarrow);
@@ -520,7 +389,7 @@ const HEAD_VERTEX_SHADER = /* glsl */ `
     vGlyphIndex = clamp(floor(fract(aSeed * 71.3 + floor(uTime * 2.0) * 0.19) * 3.99), 0.0, 3.0);
 
     float dist = max(1.2, -mvPosition.z);
-    float pxSize = aIsPulseNode > 0.5 ? 2.5 : (aIsAscii > 0.5 ? 3.8 : 1.45 + aSeed * 0.9);
+    float pxSize = aIsPulseNode > 0.5 ? 1.9 + nodePulse * 0.65 : (aIsAscii > 0.5 ? 2.15 : 0.98 + aSeed * 0.72);
     gl_PointSize = pxSize * uPixelRatio * (3.3 / dist);
   }
 `;
@@ -571,18 +440,21 @@ function computeTargetPose(
 
   if (reducedMotion) {
     return isNarrow
-      ? { x: viewportHalfW * 0.12, y: 0.56, scale: mobileBaseScale, rotY: -0.02, brightness: 0.95 }
+      ? { x: viewportHalfW * 0.08, y: 0.46, scale: mobileBaseScale, rotY: -0.02, brightness: 0.95 }
       : { x: heroDesktopX, y: 0.03, scale: heroScale, rotY: -0.04, brightness: 1.0 };
   }
   const t = Math.min(1, Math.max(0, p));
   const exit = Math.min(1, Math.max(0, aboutExit));
   if (isNarrow) {
     return {
-      x: THREE.MathUtils.lerp(viewportHalfW * 0.12, viewportHalfW * 0.05, t),
-      y: THREE.MathUtils.lerp(0.56, 0.22, t) + exit * 0.08,
-      scale: THREE.MathUtils.lerp(mobileBaseScale, mobileBaseScale * 0.96, t),
-      rotY: THREE.MathUtils.lerp(-0.02, -0.07, t) - exit * 0.03,
-      brightness: THREE.MathUtils.lerp(0.95, 0.72, t),
+      // Hero: above & partially behind title -> About: carries smoothly into upper-right background
+      x: THREE.MathUtils.lerp(viewportHalfW * 0.08, viewportHalfW * 0.35, t),
+      // Moves gently upward (slower than foreground text) as user scrolls
+      y: THREE.MathUtils.lerp(0.46, 0.54, t) + exit * 0.06,
+      // Slight scale reduction & ~5 degree gradual rotation
+      scale: THREE.MathUtils.lerp(mobileBaseScale, mobileBaseScale * 0.90, t) - exit * 0.02,
+      rotY: THREE.MathUtils.lerp(-0.02, -0.11, t) - exit * 0.02,
+      brightness: THREE.MathUtils.lerp(0.95, 0.78, t),
     };
   }
   const turn = isTouch ? -0.10 : -0.16; // gentle ~9 degree head turn across Hero -> About
@@ -600,6 +472,7 @@ interface SceneProps {
   scrollStateRef: React.MutableRefObject<HeroAboutScrollState>;
   reducedMotion: boolean;
   isTouchDevice: boolean;
+  paused: boolean;
   onFirstRender: () => void;
 }
 
@@ -608,6 +481,7 @@ function ContinuousHeadScene({
   scrollStateRef,
   reducedMotion,
   isTouchDevice,
+  paused,
   onFirstRender,
 }: SceneProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -622,16 +496,21 @@ function ContinuousHeadScene({
   const mouseRef = useRef({ x: 0, y: 0 });
   const readyAtRef = useRef<number | null>(null);
   const announcedReadyRef = useRef(false);
+  const wasPausedRef = useRef(paused);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener("resize", onResize, { passive: true });
-    return () => window.removeEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize, { passive: true });
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
   }, []);
 
   const aspect = size.width / Math.max(1, size.height);
   const isNarrow = aspect < 0.92;
-  const count = viewportWidth < 520 ? 15000 : viewportWidth < 900 ? 28000 : 52000;
+  const count = viewportWidth < 520 ? 18000 : viewportWidth < 900 ? 30000 : 56000;
   const data = useMemo(() => getCachedHeadPointCloud(count, headMap), [count, headMap]);
   const atlas = useMemo(() => createGlyphAtlas(), []);
 
@@ -720,7 +599,7 @@ function ContinuousHeadScene({
         0.15 * (1 - st.heroToAbout * 0.35) * (reducedMotion ? 1 : st.postAboutFade);
     }
     invalidate();
-  }, [aspect, camera, data, gl, invalidate, isNarrow, isTouchDevice, reducedMotion, scrollStateRef, size.height, size.width, uniforms]);
+  }, [aspect, camera, data, gl, invalidate, isNarrow, isTouchDevice, paused, reducedMotion, scrollStateRef, size.height, size.width, uniforms]);
 
   useEffect(() => {
     if (isTouchDevice || reducedMotion) return;
@@ -733,7 +612,7 @@ function ContinuousHeadScene({
     return () => window.removeEventListener("pointermove", onMove);
   }, [isTouchDevice, reducedMotion]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, rawDelta) => {
     if (!groupRef.current) return;
     const t = clock.getElapsedTime();
     if (readyAtRef.current === null) readyAtRef.current = t;
@@ -764,18 +643,22 @@ function ContinuousHeadScene({
     uniforms.uHeroToAbout.value = reducedMotion ? 0 : st.heroToAbout;
 
     const targetRotY = pose.rotY + idleYaw + tiltY;
+    const resumingFromPause = wasPausedRef.current && !paused;
+    wasPausedRef.current = paused;
 
-    if (reducedMotion || !announcedReadyRef.current) {
+    if (reducedMotion || !announcedReadyRef.current || resumingFromPause) {
       groupRef.current.position.set(pose.x, pose.y, 0);
       groupRef.current.scale.setScalar(pose.scale);
       groupRef.current.rotation.set(tiltX, targetRotY, 0);
     } else {
-      groupRef.current.position.x = THREE.MathUtils.lerp(groupRef.current.position.x, pose.x, 0.22);
-      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, pose.y, 0.22);
-      const s = THREE.MathUtils.lerp(groupRef.current.scale.x, pose.scale, 0.22);
+      const dt = Math.min(0.05, Math.max(0.001, rawDelta || 0.016));
+      const smooth = 1 - Math.exp(-dt * 14);
+      groupRef.current.position.x = THREE.MathUtils.lerp(groupRef.current.position.x, pose.x, smooth);
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, pose.y, smooth);
+      const s = THREE.MathUtils.lerp(groupRef.current.scale.x, pose.scale, smooth);
       groupRef.current.scale.setScalar(s);
-      groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, targetRotY, 0.22);
-      groupRef.current.rotation.x = THREE.MathUtils.lerp(groupRef.current.rotation.x, tiltX, 0.22);
+      groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, targetRotY, smooth);
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(groupRef.current.rotation.x, tiltX, smooth);
     }
 
     if (ringRef.current) {
@@ -871,14 +754,20 @@ export function AsciiFaceCanvas({
 
     const syncViewport = () => {
       const rect = stageRef.current?.getBoundingClientRect();
-      setViewport({
-        w: Math.round(rect?.width || window.innerWidth),
-        h: Math.round(rect?.height || window.innerHeight),
+      const nextW = Math.round(rect?.width || window.innerWidth);
+      const nextH = Math.round(rect?.height || window.innerHeight);
+      setViewport((prev) => {
+        // Ignore small vertical browser address-bar changes when width is unchanged on touch screens
+        if (prev.w === nextW && Math.abs(prev.h - nextH) < 150) {
+          return prev;
+        }
+        return { w: nextW, h: nextH };
       });
     };
     syncViewport();
     const onResize = () => syncViewport();
     window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("orientationchange", onResize, { passive: true });
     let resizeObs: ResizeObserver | null = null;
     if (stageRef.current && typeof ResizeObserver !== "undefined") {
       resizeObs = new ResizeObserver(() => syncViewport());
@@ -921,6 +810,7 @@ export function AsciiFaceCanvas({
       mq.removeEventListener("change", onMq);
       tq.removeEventListener("change", onTq);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
       resizeObs?.disconnect();
       document.removeEventListener("visibilitychange", onVis);
       obs?.disconnect();
@@ -932,12 +822,12 @@ export function AsciiFaceCanvas({
   const paused = tabHidden || !heroInView || !stageActive || fadeProgress <= 0.01;
   const effectiveFade = reducedMotion ? 1 : fadeProgress;
 
-  // Match halo position cleanly behind the Hero -> About transitioning AI head
+  // Match halo position cleanly behind Hero -> upper-right About transitioning AI head
   const haloX = isNarrow
-    ? 55 - (reducedMotion ? 0 : haloProgress * 4)
+    ? 53 + (reducedMotion ? 0 : haloProgress * 14)
     : 61 - (reducedMotion ? 0 : haloProgress * 8);
   const haloY = isNarrow
-    ? 20 + (reducedMotion ? 0 : haloProgress * 15)
+    ? 25 - (reducedMotion ? 0 : haloProgress * 5)
     : 48 - (reducedMotion ? 0 : haloProgress * 5);
 
   return (
@@ -997,7 +887,7 @@ export function AsciiFaceCanvas({
 
       {webglSupported && headMap && (
         <div
-          className="absolute inset-0 transition-opacity duration-300"
+          className={`absolute inset-0 ${!webglReady ? "transition-opacity duration-300" : ""}`}
           style={{ opacity: webglReady ? effectiveFade : 0 }}
         >
           <Canvas
@@ -1017,6 +907,7 @@ export function AsciiFaceCanvas({
               scrollStateRef={scrollStateRef}
               reducedMotion={reducedMotion}
               isTouchDevice={isTouchDevice}
+              paused={paused}
               onFirstRender={() => setWebglReady(true)}
             />
           </Canvas>

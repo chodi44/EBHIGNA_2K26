@@ -54,16 +54,39 @@ export function HomePage() {
   });
   const aboutSectionRef = useRef<HTMLElement | null>(null);
   const eventsSectionRef = useRef<HTMLElement | null>(null);
+  const stableViewportRef = useRef({ w: 0, h: 0 });
+  const lastSyncRef = useRef({ y: -1, w: 0, h: 0 });
 
   useLayoutEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReducedMotion(mq.matches);
 
     // Unified coordinated scroll-progress source for continuous Hero -> About -> Events 3D scene
-    const syncScrollDriven = () => {
+    const syncScrollDriven = (force = false) => {
       const y = window.scrollY;
       const vw = window.innerWidth;
-      const vh = Math.max(1, window.innerHeight);
+      const rawVh = Math.max(1, window.innerHeight);
+
+      // Keep height stable across mobile browser address-bar expand/collapse; update on width/orientation change
+      if (
+        stableViewportRef.current.w !== vw ||
+        Math.abs(stableViewportRef.current.h - rawVh) >= 150 ||
+        stableViewportRef.current.h === 0
+      ) {
+        stableViewportRef.current = { w: vw, h: rawVh };
+      }
+      const vh = stableViewportRef.current.h;
+
+      if (
+        !force &&
+        lastSyncRef.current.y === y &&
+        lastSyncRef.current.w === vw &&
+        lastSyncRef.current.h === vh
+      ) {
+        return;
+      }
+      lastSyncRef.current = { y, w: vw, h: vh };
+
       const mobile = vw < 768;
       setIsMobileViewport(mobile);
 
@@ -80,7 +103,7 @@ export function HomePage() {
         return;
       }
 
-      const hp = smoothstep(0, Math.max(240, vh * 0.92), y);
+      const hp = smoothstep(0, Math.max(220, vh * (mobile ? 0.85 : 0.92)), y);
       let aExit = 0;
       let endFade = 1;
       let aLines = 1;
@@ -115,7 +138,7 @@ export function HomePage() {
       setEventsEnter(evEnter);
       setMarqueeOffset(-y * 0.35);
     };
-    syncScrollDriven();
+    syncScrollDriven(true);
 
     // Reveal Observer for cards/headings below Events
     const revealEls = Array.from(
@@ -145,7 +168,9 @@ export function HomePage() {
       }
     });
 
-    const onMqChange = () => syncScrollDriven();
+    const onMqChange = () => syncScrollDriven(true);
+    const onViewportChange = () => syncScrollDriven(true);
+    const onScrollEvent = () => syncScrollDriven(false);
     mq.addEventListener("change", onMqChange);
 
     if (mq.matches) {
@@ -158,18 +183,20 @@ export function HomePage() {
 
     let rafId = 0;
     const tick = () => {
-      syncScrollDriven();
+      syncScrollDriven(false);
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
-    window.addEventListener("scroll", syncScrollDriven, { passive: true });
-    window.addEventListener("resize", syncScrollDriven, { passive: true });
+    window.addEventListener("scroll", onScrollEvent, { passive: true });
+    window.addEventListener("resize", onViewportChange, { passive: true });
+    window.addEventListener("orientationchange", onViewportChange, { passive: true });
 
     return () => {
       mq.removeEventListener("change", onMqChange);
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", syncScrollDriven);
-      window.removeEventListener("resize", syncScrollDriven);
+      window.removeEventListener("scroll", onScrollEvent);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("orientationchange", onViewportChange);
       revealObserver.disconnect();
     };
   }, []);
@@ -200,8 +227,8 @@ export function HomePage() {
               transform: reducedMotion
                 ? "none"
                 : `translate3d(0, -${Math.round(
-                    (heroToAbout * (isMobileViewport ? 6 : 14) +
-                      aboutExit * (isMobileViewport ? 8 : 20)) *
+                    (heroToAbout * (isMobileViewport ? 12 : 14) +
+                      aboutExit * (isMobileViewport ? 16 : 20)) *
                       10
                   ) / 10}px, 0)`,
             }}
@@ -224,7 +251,7 @@ export function HomePage() {
         {/* HERO (Compact centered foreground over large 3D background face) */}
         <section
           id="hero"
-          className="relative z-10 flex flex-col items-center justify-start px-4 pb-6 pt-[clamp(242px,32svh,292px)] text-center sm:px-6 md:min-h-[100svh] md:justify-center md:px-10 md:pb-12 md:pt-20"
+          className="relative z-10 flex flex-col items-center justify-start px-4 pb-6 pt-[clamp(212px,28svh,256px)] max-[520px]:pt-[clamp(210px,28svh,248px)] landscape:max-md:pt-20 text-center sm:px-6 md:min-h-[100svh] md:justify-center md:px-10 md:pb-12 md:pt-20"
         >
           {/* Mobile lower contrast gradient so text sits cleanly over quieter lower area */}
           <div
@@ -256,7 +283,10 @@ export function HomePage() {
               PATHUB PRESENTS
             </p>
 
-            <p className="mt-[18px] font-display text-[clamp(14px,1.9vw,22px)] font-semibold uppercase tracking-[0.32em] text-[#E2E8F0]">
+            <p
+              className="mt-[18px] font-display text-[clamp(14px,1.9vw,22px)] font-semibold uppercase tracking-[0.32em] text-[#E2E8F0]"
+              style={{ textShadow: "0 2px 14px rgba(10, 18, 36, 0.85)" }}
+            >
               STRIDES 2K27
             </p>
 
@@ -338,12 +368,20 @@ export function HomePage() {
             aria-hidden="true"
           />
 
-          {/* Localized navy radial scrim strictly behind centered About text so face stays bright around it */}
+          {/* Localized navy shading strictly behind centered About text while keeping upper-right AI face bright on mobile & desktop */}
+          <div
+            className="pointer-events-none absolute inset-0 md:hidden"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(16, 26, 48, 0.10) 0%, rgba(16, 26, 48, 0.56) 38%, rgba(16, 26, 48, 0.78) 68%, rgba(12, 21, 40, 0.90) 100%)",
+            }}
+            aria-hidden="true"
+          />
           <div
             className="pointer-events-none absolute left-1/2 top-1/2 h-[min(96vw,580px)] w-[min(96vw,920px)] -translate-x-1/2 -translate-y-1/2 rounded-full"
             style={{
               background: isMobileViewport
-                ? "radial-gradient(ellipse at 50% 50%, rgba(16, 26, 48, 0.88) 0%, rgba(16, 26, 48, 0.66) 54%, rgba(16, 26, 48, 0) 82%)"
+                ? "radial-gradient(ellipse at 44% 58%, rgba(16, 26, 48, 0.76) 0%, rgba(16, 26, 48, 0.48) 50%, rgba(16, 26, 48, 0) 78%)"
                 : "radial-gradient(ellipse at 50% 50%, rgba(16, 26, 48, 0.84) 0%, rgba(16, 26, 48, 0.58) 50%, rgba(16, 26, 48, 0) 78%)",
             }}
             aria-hidden="true"
